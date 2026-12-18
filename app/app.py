@@ -547,6 +547,18 @@ def uploaded(fname):
 
 
 # ---------------- WebRTC 信令 ----------------
+@app.route('/api/diag', methods=['POST'])
+def diag_report():
+    ident = current_identity()
+    d = request.get_json(silent=True) or {}
+    stage = str(d.get('stage', ''))[:40]
+    state = str(d.get('state', ''))[:40]
+    detail = str(d.get('detail', ''))[:200]
+    who = ident['name'] if ident else 'anon'
+    print(f"[rtc] {who} {stage} state={state} {detail}", flush=True)
+    return jsonify(ok=True)
+
+
 @app.route('/api/signal', methods=['POST'])
 def signal():
     ident = current_identity()

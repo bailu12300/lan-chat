@@ -520,6 +520,11 @@ const AUDIO_CONSTRAINTS = {
   audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
 };
 
+function reportDiag(stage, state, detail) {
+  fetch('/api/diag', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ stage, state, detail: detail || '' }) }).catch(() => {});
+}
+
 // 从 ontrack 回调取远端流：优先 e.streams，兜底用 e.track 重建 MediaStream
 function trackStream(e) {
   if (e.streams && e.streams[0]) return e.streams[0];
@@ -555,11 +560,20 @@ async function setupPeer(peer) {
   diag('请求麦克风权限…');
   localStream = await navigator.mediaDevices.getUserMedia(AUDIO_CONSTRAINTS);
   diag('本地音频轨道=' + localStream.getAudioTracks().length);
+  reportDiag('gum', localStream.getAudioTracks().length ? 'ok' : 'none', 'tracks=' + localStream.getAudioTracks().length);
   localStream.getTracks().forEach((t) => pc.addTrack(t, localStream));
-  pc.onicecandidate = (e) => { if (e.candidate) signal(peer, { kind: 'candidate', candidate: e.candidate }); };
+  pc.onicecandidate = (e) => {
+    if (e.candidate) {
+      const type = (e.candidate.candidate.match(/typ (\w+)/) || [])[1] || '?';
+      reportDiag('cand', type);
+      signal(peer, { kind: 'candidate', candidate: e.candidate });
+    }
+  };
   pc.ontrack = (e) => {
     diag('收到远端音频轨道');
-    attachAudio($('remoteAudio'), trackStream(e));
+    const st = trackStream(e);
+    reportDiag('ontrack', 'remote', 'audioTracks=' + st.getAudioTracks().length);
+    attachAudio($('remoteAudio'), st);
     const au = $('remoteAudio');
     if (au && au.srcObject && au.srcObject.getAudioTracks().length) {
       showCall(peer, '已收到对方音频 · 通话中');
@@ -569,6 +583,7 @@ async function setupPeer(peer) {
     if (!pc) return;
     const st = pc.connectionState;
     diag('连接状态=' + st);
+    reportDiag('conn', st);
     if (st === 'connected') {
       clearCallTimer();
       if (disconnectTimer) { clearTimeout(disconnectTimer); disconnectTimer = null; }
@@ -584,6 +599,7 @@ async function setupPeer(peer) {
   };
   pc.oniceconnectionstatechange = () => {
     diag('ICE 状态=' + (pc && pc.iceConnectionState));
+    reportDiag('ice', pc && pc.iceConnectionState);
     if (pc && pc.iceConnectionState === 'failed') showCall(peer, 'ICE 连接失败（NAT 穿透受限）');
   };
   pendingCandidates.forEach((c) => { pc.addIceCandidate(c).catch(() => {}); });
