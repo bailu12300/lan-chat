@@ -1,0 +1,40 @@
+# ---------- 运行数据 ----------
+data/
+uploads/
+app/data/
+
+# ---------- 证书与密钥（根 CA / 站点私钥，勿提交） ----------
+ssl/
+*.key
+*.pem
+*.csr
+*.srl
+
+# ---------- Python 缓存 ----------
+__pycache__/
+*.pyc
+*.pyo
+*.pyb
+
+# ---------- 本地运维 / 调试 / 含凭据脚本（不开源） ----------
+ssh_helper.py
+deploy.py
+build_up.py
+fetch_ca.py
+gen_cert.py
+di*.py
+diag*.py
+probe_*.py
+restart_*.py
+sse_test.py
+sync_ignore.py
+test_*.py
+verify_*.py
+latency_test.py
+app/*.bak
+
+# ---------- 编辑器 / 系统 ----------
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

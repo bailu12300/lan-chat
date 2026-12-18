@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+*.pyo
+.git/
+probe*.py
+test_*.py
+verify_*.py
+deploy.py
+build_up.py
+ssh_helper.py
+ssl/
+data/

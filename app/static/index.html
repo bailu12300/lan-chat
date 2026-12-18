@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>即时聊天</title>
+  <link rel="stylesheet" href="/static/style.css?v=20261218d">
+</head>
+<body>
+  <!-- 登录 / 注册 / 游客 -->
+  <div id="authView" class="auth">
+    <div class="auth-card">
+      <h1>即时聊天</h1>
+      <p class="sub">局域网即时聊天 · 群聊 · 私聊 · 语音通话</p>
+      <div class="tabs">
+        <button type="button" data-tab="login" class="active">登录</button>
+        <button type="button" data-tab="register">注册</button>
+        <button type="button" data-tab="guest">游客进入</button>
+      </div>
+      <form id="authForm">
+        <div class="field" id="userField">
+          <label>用户名</label>
+          <input id="username" type="text" autocomplete="username">
+        </div>
+        <div class="field" id="passField">
+          <label>密码</label>
+          <input id="password" type="password" autocomplete="current-password">
+        </div>
+        <div class="field guest-only hidden" id="guestField">
+          <label>游客昵称</label>
+          <input id="guestName" type="text" placeholder="输入一个昵称">
+        </div>
+        <div class="error" id="authErr"></div>
+        <button class="btn" type="submit" id="authBtn">进入</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- 聊天主界面 -->
+  <div id="chatView" class="chat hidden">
+    <aside class="sidebar" id="sidebar">
+      <div class="me-bar">
+        <span id="meName"></span>
+        <span class="tag" id="meTag"></span>
+        <button class="link-btn" id="netBtn">外网</button>
+        <button class="link-btn" id="logoutBtn">退出</button>
+      </div>
+
+      <div class="room-item active" data-room="public">🌐 公共大厅</div>
+
+      <div class="section-title">群聊 <button class="mini-btn" id="addGroupBtn">＋建群</button></div>
+      <div class="group-list" id="groupList"></div>
+
+      <div class="section-title">在线用户</div>
+      <div class="user-list" id="userList"></div>
+    </aside>
+
+    <main class="main">
+      <header class="chat-head">
+        <button class="head-icon" id="sidebarToggle" title="收起/展开侧栏">☰</button>
+        <span id="chatHead">公共大厅</span>
+        <span id="pingBox" class="ping-box"><span id="pingDot" class="ping-dot"></span><span id="pingText">-- ms</span></span>
+        <button class="btn ghost" id="inviteBtn" hidden>👥 拉人</button>
+        <button class="btn ghost" id="confBtn" hidden>🎧 群通话</button>
+        <button class="btn ghost" id="callBtn" hidden>📞 私聊</button>
+      </header>
+
+      <div class="messages" id="messages"></div>
+
+      <div class="toolbar">
+        <button type="button" id="emojiBtn" title="表情">😀</button>
+        <button type="button" id="imgBtn" title="图片">🖼️</button>
+        <button type="button" id="fileBtn" title="文件">📎</button>
+        <button type="button" id="recBtn" title="语音">🎤</button>
+        <input type="file" id="imgFile" accept="image/*" hidden>
+        <input type="file" id="docFile" hidden>
+      </div>
+
+      <form class="composer" id="composer">
+        <input id="input" autocomplete="off" placeholder="输入消息…（回车发送）" maxlength="500">
+        <button class="btn" type="submit">发送</button>
+      </form>
+    </main>
+  </div>
+
+  <!-- 表情面板 -->
+  <div id="emojiPanel" class="emoji-panel hidden"></div>
+
+  <!-- 通话弹窗 -->
+  <div id="callModal" class="modal hidden">
+    <div class="modal-card">
+      <div class="call-avatar" id="callAvatar">🎙️</div>
+      <div class="call-name" id="callName"></div>
+      <div class="call-status" id="callStatus">连接中…</div>
+      <div id="confAudios"></div>
+      <audio id="remoteAudio" autoplay></audio>
+      <div class="call-actions">
+        <button class="btn ghost" id="acceptBtn" hidden>接听</button>
+        <button class="btn danger" id="hangupBtn">挂断</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 外网探测弹窗 -->
+  <div id="netModal" class="modal hidden">
+    <div class="modal-card">
+      <h3>外网探测</h3>
+      <div id="netBody" class="net-body">检测中…</div>
+      <div class="call-actions"><button class="btn ghost" id="netClose">关闭</button></div>
+    </div>
+  </div>
+
+  <!-- 拉人进群弹窗 -->
+  <div id="inviteModal" class="modal hidden">
+    <div class="modal-card">
+      <h3>拉入群聊</h3>
+      <div id="inviteList" class="invite-list"></div>
+      <div class="call-actions"><button class="btn ghost" id="inviteClose">关闭</button></div>
+    </div>
+  </div>
+
+  <script src="/static/app.js?v=20261218d"></script>
+</body>
+</html>
