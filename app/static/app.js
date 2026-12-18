@@ -516,6 +516,27 @@ function micReady() {
 
 let pendingCandidates = [];
 
+// 补发在远端描述就绪前积压的 ICE 候选（修复首通第一批候选丢失）
+function flushPending() {
+  if (!pc) return;
+  pendingCandidates.forEach((c) => pc.addIceCandidate(c).catch(() => {}));
+  pendingCandidates = [];
+}
+
+// 等待本地 ICE 候选收集完成（带超时兜底，避免弱网一直等）
+function waitGatheringComplete(pc, timeoutMs = 1200) {
+  return new Promise((resolve) => {
+    if (!pc || pc.iceGatheringState === 'complete') return resolve();
+    let done = false;
+    const timer = setTimeout(() => { if (!done) { done = true; resolve(); } }, timeoutMs);
+    pc.addEventListener('icegatheringstatechange', () => {
+      if (!done && pc.iceGatheringState === 'complete') {
+        done = true; clearTimeout(timer); resolve();
+      }
+    });
+  });
+}
+
 const AUDIO_CONSTRAINTS = {
   audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
 };
@@ -613,8 +634,7 @@ async function setupPeer(peer) {
     reportDiag('ice', pc && pc.iceConnectionState);
     if (pc && pc.iceConnectionState === 'failed') showCall(peer, 'ICE 连接失败（NAT 穿透受限）');
   };
-  pendingCandidates.forEach((c) => { pc.addIceCandidate(c).catch(() => {}); });
-  pendingCandidates = [];
+  flushPending();
 }
 
 async function startCall(peer) {
@@ -629,7 +649,8 @@ async function startCall(peer) {
     await setupPeer(peer);
     const offer = await pc.createOffer();
     await pc.setLocalDescription(offer);
-    signal(peer, { kind: 'offer', sdp: offer });
+    await waitGatheringComplete(pc);
+    signal(peer, { kind: 'offer', sdp: pc.localDescription });
   } catch (err) {
     diag('✗ 采集/协商失败：' + err.name + ' · ' + err.message, true);
     alert('麦克风不可用：' + err.name + ' · ' + err.message); closePc(); hideCall();
@@ -647,7 +668,8 @@ $('acceptBtn').onclick = async () => {
     await pc.setRemoteDescription(incomingDesc);
     const ans = await pc.createAnswer();
     await pc.setLocalDescription(ans);
-    signal(incomingPeer, { kind: 'answer', sdp: ans });
+    await waitGatheringComplete(pc);
+    signal(incomingPeer, { kind: 'answer', sdp: pc.localDescription });
     clearCallTimer();
     showCall(incomingPeer, '通话中…');
   } catch (err) {
@@ -694,6 +716,7 @@ async function handleSignal(from, data) {
     case 'answer':
       clearCallTimer();
       try { await pc.setRemoteDescription(data.sdp); } catch {}
+      flushPending();
       showCall(activePeer || from, '通话中…');
       break;
     case 'candidate':
@@ -747,15 +770,20 @@ function confSetupPeer(peer, isCaller, offerSdp) {
   };
   (confPending.get(peer) || []).forEach((c) => pc.addIceCandidate(c).catch(() => {}));
   confPending.delete(peer);
-  if (isCaller) {
-    pc.createOffer().then((o) => pc.setLocalDescription(o)).then(() => {
+  (async () => {
+    if (isCaller) {
+      const o = await pc.createOffer();
+      await pc.setLocalDescription(o);
+      await waitGatheringComplete(pc);
       confSignal({ kind: 'group-call', peer, sdp: pc.localDescription });
-    });
-  } else if (offerSdp) {
-    pc.setRemoteDescription(offerSdp).then(() => pc.createAnswer()).then((a) => pc.setLocalDescription(a)).then(() => {
+    } else if (offerSdp) {
+      await pc.setRemoteDescription(offerSdp);
+      const a = await pc.createAnswer();
+      await pc.setLocalDescription(a);
+      await waitGatheringComplete(pc);
       confSignal({ kind: 'group-answer', peer, sdp: pc.localDescription });
-    });
-  }
+    }
+  })();
 }
 
 async function startConf() {
@@ -817,7 +845,11 @@ async function handleConfSignal(from, data) {
       break;
     case 'group-answer': {
       const entry = confPeers.get(from);
-      if (entry) { try { await entry.pc.setRemoteDescription(data.sdp); } catch {} }
+      if (entry) {
+        try { await entry.pc.setRemoteDescription(data.sdp); } catch {}
+        (confPending.get(from) || []).forEach((c) => entry.pc.addIceCandidate(c).catch(() => {}));
+        confPending.delete(from);
+      }
       showCall(confGroup || '群通话', '群通话中…', false);
       break;
     }
