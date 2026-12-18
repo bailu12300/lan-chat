@@ -520,6 +520,14 @@ const AUDIO_CONSTRAINTS = {
   audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
 };
 
+const ICE_SERVERS = [
+  { urls: 'stun:stun.miwifi.com:3478' },
+  { urls: 'stun:stun.chat.bilibili.com:3478' },
+  { urls: 'stun:stun.qq.com:3478' },
+  { urls: 'turn:192.238.234.85:3478', username: 'chat', credential: 'ChatTurn#2026x' },
+  { urls: 'turn:192.238.234.85:3478?transport=tcp', username: 'chat', credential: 'ChatTurn#2026x' },
+];
+
 function reportDiag(stage, state, detail) {
   fetch('/api/diag', { method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ stage, state, detail: detail || '' }) }).catch(() => {});
@@ -552,11 +560,7 @@ function connLabel(state) {
 
 async function setupPeer(peer) {
   diag('创建 RTCPeerConnection → ' + peer);
-  pc = new RTCPeerConnection({ iceServers: [
-    { urls: 'stun:stun.miwifi.com:3478' },
-    { urls: 'stun:stun.chat.bilibili.com:3478' },
-    { urls: 'stun:stun.qq.com:3478' },
-  ] });
+  pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
   diag('请求麦克风权限…');
   localStream = await navigator.mediaDevices.getUserMedia(AUDIO_CONSTRAINTS);
   diag('本地音频轨道=' + localStream.getAudioTracks().length);
@@ -699,11 +703,7 @@ async function handleSignal(from, data) {
 }
 
 /* ---------------- 群多人语音会议（mesh 直连） ---------------- */
-const CONF_ICE = [
-  { urls: 'stun:stun.miwifi.com:3478' },
-  { urls: 'stun:stun.chat.bilibili.com:3478' },
-  { urls: 'stun:stun.qq.com:3478' },
-];
+const CONF_ICE = ICE_SERVERS;
 let confPeers = new Map();    // name -> { pc, audio }
 let confLocal = null;
 let confGroup = null;
