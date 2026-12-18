@@ -30,6 +30,8 @@ sse_test.py
 sync_ignore.py
 test_*.py
 verify_*.py
+step*.py
+mk_*.py
 latency_test.py
 app/*.bak
 
