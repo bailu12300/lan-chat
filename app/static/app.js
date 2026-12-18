@@ -4,6 +4,8 @@ let me = null;
 let activeRoom = 'public';
 let activePeer = null;
 let evtSource = null;
+let streamRetry = 0;
+let streamTimer = null;
 let pollTimer = null;
 let groups = [];
 let onlineUsers = [];
@@ -298,8 +300,10 @@ function appendMsg(m, save = true) {
 
 /* ---------------- SSE ---------------- */
 function connectStream() {
-  if (evtSource) evtSource.close();
+  if (evtSource) { try { evtSource.close(); } catch {} }
+  if (streamTimer) { clearTimeout(streamTimer); streamTimer = null; }
   evtSource = new EventSource('/api/stream');
+  evtSource.onopen = () => { streamRetry = 0; };
   evtSource.onmessage = (ev) => {
     let d;
     try { d = JSON.parse(ev.data); } catch { return; }
@@ -315,8 +319,27 @@ function connectStream() {
       handleConfSignal(d.from, d.data);
     }
   };
-  evtSource.onerror = () => { /* 浏览器自动重连 */ };
+  evtSource.onerror = () => {
+    // 浏览器原生会自动重连；若已关闭(CLOSED)则退避主动重建，兜底 iOS/弱网
+    if (evtSource && evtSource.readyState === EventSource.CLOSED) {
+      streamRetry = Math.min(streamRetry + 1, 6);
+      const wait = Math.min(1000 * 2 ** streamRetry, 15000);
+      streamTimer = setTimeout(connectStream, wait);
+    }
+  };
 }
+
+function ensureStream() {
+  if (!evtSource || evtSource.readyState === EventSource.CLOSED) {
+    connectStream();
+  }
+}
+
+// 回到前台 / 网络恢复时重建连接并刷新在线列表
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) { ensureStream(); refreshUsers(); }
+});
+window.addEventListener('online', () => { ensureStream(); refreshUsers(); });
 
 /* ---------------- 发送 ---------------- */
 function sendPayload(extra) {

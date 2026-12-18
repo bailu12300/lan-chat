@@ -25,11 +25,12 @@ SSL_CONTEXT = (TLS_CERT, TLS_KEY) if TLS_CERT and TLS_KEY else None
 app.config['MAX_CONTENT_LENGTH'] = 1 * 1024 * 1024 * 1024  # 单文件上限 1G
 
 db_lock = threading.Lock()
-clients = {}         # name -> [queue.Queue]
-online = {}          # name -> {kind, ts}
+clients = {}         # name -> [queue.Queue]  每个 SSE 连接一个队列
+online = {}          # name -> {kind, ts, gone}  gone: 连接断开时间戳(宽限中)，None=有连接
 
 # 留存与配额策略
 ONLINE_LIMIT = 10                          # 同时在线会话上限，超出踢最早
+ONLINE_GRACE = 45                         # 断开后仍显示在线的宽限秒数（抗 iOS 挂起/重连抖动）
 RETENTION_TEXT_DAYS = 10                   # 文字消息留存天数
 RETENTION_MEDIA_DAYS = 3                   # 多媒体（图片/语音/文件）留存天数
 QUOTA_BYTES = 10 * 1024 * 1024 * 1024      # 上传目录总配额 10G
@@ -173,8 +174,32 @@ def cleanup_loop():
         time.sleep(3600)
 
 
+def has_conn(name):
+    return bool(clients.get(name))
+
+
+def is_online(name):
+    if has_conn(name):
+        return True
+    meta = online.get(name)
+    # 宽限窗口内：连接刚断开、尚未重连，仍视为在线
+    if meta and meta.get('gone') and time.time() - meta['gone'] < ONLINE_GRACE:
+        return True
+    return False
+
+
+def sweep_offline():
+    # 移除宽限已超时且无连接的记录
+    now = time.time()
+    for n in list(online.keys()):
+        if not has_conn(n):
+            g = online[n].get('gone')
+            if g is None or now - g >= ONLINE_GRACE:
+                online.pop(n, None)
+
+
 def register_online(name, kind):
-    online[name] = {'kind': kind, 'ts': time.time()}
+    online[name] = {'kind': kind, 'ts': time.time(), 'gone': None}
     if len(online) > ONLINE_LIMIT:
         oldest = sorted(online.items(), key=lambda kv: kv[1]['ts'])[0][0]
         clients.pop(oldest, None)
@@ -315,13 +340,14 @@ def users():
     c = db()
     registered = [r['username'] for r in c.execute('SELECT username FROM users ORDER BY username')]
     c.close()
-    online_names = list(online.keys())
+    sweep_offline()
+    online_names = [n for n in online if is_online(n)]
     names = sorted(set(registered + online_names))
     out = []
     for n in names:
         if ident and n == ident['name']:
             continue
-        out.append({'name': n, 'online': n in online_names,
+        out.append({'name': n, 'online': is_online(n),
                     'kind': 'user' if n in registered else 'guest'})
     return jsonify(ok=True, users=out)
 
@@ -626,7 +652,10 @@ def stream():
             lst = clients.get(ident['name'])
             if lst and q in lst:
                 lst.remove(q)
-            online.pop(ident['name'], None)
+            if not has_conn(ident['name']):
+                # 无剩余连接：进入离线宽限，不立即删除，避免重连间隙误判离线
+                if ident['name'] in online:
+                    online[ident['name']]['gone'] = time.time()
             broadcast_users()
 
     return Response(gen(), mimetype='text/event-stream',
