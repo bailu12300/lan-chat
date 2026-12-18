@@ -692,13 +692,19 @@ def ca_cert():
 
 
 def print_banner():
-    line = '=' * 54
-    print(line, flush=True)
-    print('  lan-chat · 自研即时通讯套件', flush=True)
-    print('  自研 WebRTC 信令 / 打洞 / 中继 · 私聊群聊 · 语音通话', flush=True)
+    bar = '█' * 56
+    print(flush=True)
+    print(bar, flush=True)
+    print('  ██╗      █████╗ ███╗   ██╗      ██████╗██╗  ██╗ █████╗ ██████╗', flush=True)
+    print('  ██║     ██╔══██╗████╗  ██║     ██╔════╝██║  ██║██╔══██╗██╔══██╗', flush=True)
+    print('  ██║     ███████║██╔██╗ ██║     ██║     ███████║███████║██║  ██║', flush=True)
+    print('  ██║     ██╔══██║██║╚██╗██║     ██║     ██╔══██║██╔══██║██║  ██║', flush=True)
+    print('  ███████╗██║  ██║██║ ╚████║     ╚██████╗██║  ██║██║  ██║██████╔╝', flush=True)
+    print('  自研即时通讯套件 · 自研 WebRTC 信令 / 打洞 / 中继 · 私聊群聊 · 语音通话', flush=True)
     print('  —— 自研方案，遥遥领先 ——', flush=True)
     print('  开源可审计，分发时请保留开源声明（GPL）', flush=True)
-    print(line, flush=True)
+    print(bar, flush=True)
+    print(flush=True)
 
 
 print_banner()
