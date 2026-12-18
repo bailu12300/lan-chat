@@ -87,6 +87,7 @@ async function enterChat() {
   await refreshUsers();
   pollTimer = setInterval(() => { refreshUsers(); }, 8000);
   startPing();
+  diagEnvironment();
   switchRoom('public', '公共大厅', null);
 }
 
@@ -424,8 +425,45 @@ $('recBtn').onclick = async () => {
 
 /* ---------------- WebRTC 通话 ---------------- */
 let callTimer = null;
+const diagLines = [];
+
+function diag(msg, bad = false) {
+  const el = $('callDiag');
+  const t = new Date().toLocaleTimeString('zh-CN', { hour12: false });
+  diagLines.push(`${t} ${msg}`);
+  if (diagLines.length > 30) diagLines.shift();
+  if (el) el.innerHTML = diagLines.map((x) => `<div${bad ? ' class="bad"' : ''}>${esc(x)}</div>`).join('');
+}
+
+function renderEnv() {
+  const el = $('envState');
+  if (!el) return;
+  const secure = window.isSecureContext;
+  const md = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+  if (secure && md) {
+    el.className = 'env-state ok';
+    el.textContent = '✓ 麦克风可用（安全上下文）';
+  } else {
+    el.className = 'env-state bad';
+    el.textContent = '✗ 麦克风被浏览器禁用：需先安装并信任站点根证书 ca.crt';
+  }
+}
+
+async function diagEnvironment() {
+  renderEnv();
+  diag('安全上下文 isSecureContext=' + window.isSecureContext);
+  diag('mediaDevices=' + !!navigator.mediaDevices + ' getUserMedia=' + !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia));
+  if (!window.isSecureContext) diag('⚠ 非安全上下文：浏览器禁用麦克风（需信任站点根证书）', true);
+  try {
+    if (navigator.permissions && navigator.permissions.query) {
+      const p = await navigator.permissions.query({ name: 'microphone' });
+      diag('麦克风权限=' + p.state);
+    }
+  } catch { diag('麦克风权限=未知（浏览器不支持查询）'); }
+}
 
 function signal(to, data) {
+  diag('发送信令 ' + (data && data.kind) + ' → ' + to);
   fetch('/api/signal', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ to, data }) });
 }
 
@@ -441,11 +479,14 @@ function clearCallTimer() { if (callTimer) { clearTimeout(callTimer); callTimer 
 
 function micReady() {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    diag('✗ mediaDevices 不可用（非安全上下文或浏览器不支持）', true);
     alert('当前浏览器不支持麦克风：需 HTTPS 访问并信任站点证书'); return false;
   }
   if (!window.isSecureContext) {
+    diag('✗ 页面非安全上下文，麦克风被禁用', true);
     alert('页面不是安全上下文，麦克风被禁用；请用 https:// 访问并把根证书导入信任库'); return false;
   }
+  diag('麦克风环境检查通过');
   return true;
 }
 
@@ -481,15 +522,19 @@ function connLabel(state) {
 }
 
 async function setupPeer(peer) {
+  diag('创建 RTCPeerConnection → ' + peer);
   pc = new RTCPeerConnection({ iceServers: [
     { urls: 'stun:stun.miwifi.com:3478' },
     { urls: 'stun:stun.chat.bilibili.com:3478' },
     { urls: 'stun:stun.qq.com:3478' },
   ] });
+  diag('请求麦克风权限…');
   localStream = await navigator.mediaDevices.getUserMedia(AUDIO_CONSTRAINTS);
+  diag('本地音频轨道=' + localStream.getAudioTracks().length);
   localStream.getTracks().forEach((t) => pc.addTrack(t, localStream));
   pc.onicecandidate = (e) => { if (e.candidate) signal(peer, { kind: 'candidate', candidate: e.candidate }); };
   pc.ontrack = (e) => {
+    diag('收到远端音频轨道');
     attachAudio($('remoteAudio'), trackStream(e));
     const au = $('remoteAudio');
     if (au && au.srcObject && au.srcObject.getAudioTracks().length) {
@@ -498,10 +543,12 @@ async function setupPeer(peer) {
   };
   pc.onconnectionstatechange = () => {
     if (!pc) return;
+    diag('连接状态=' + pc.connectionState);
     if (pc.connectionState === 'connected') { clearCallTimer(); showCall(peer, '通话中…'); }
     else if (pc.connectionState === 'failed' || pc.connectionState === 'disconnected') showCall(peer, connLabel(pc.connectionState));
   };
   pc.oniceconnectionstatechange = () => {
+    diag('ICE 状态=' + (pc && pc.iceConnectionState));
     if (pc && pc.iceConnectionState === 'failed') showCall(peer, 'ICE 连接失败（NAT 穿透受限）');
   };
   pendingCandidates.forEach((c) => { pc.addIceCandidate(c).catch(() => {}); });
@@ -522,7 +569,8 @@ async function startCall(peer) {
     await pc.setLocalDescription(offer);
     signal(peer, { kind: 'offer', sdp: offer });
   } catch (err) {
-    alert('麦克风不可用：' + err.message); closePc(); hideCall();
+    diag('✗ 采集/协商失败：' + err.name + ' · ' + err.message, true);
+    alert('麦克风不可用：' + err.name + ' · ' + err.message); closePc(); hideCall();
   }
 }
 
@@ -541,7 +589,8 @@ $('acceptBtn').onclick = async () => {
     clearCallTimer();
     showCall(incomingPeer, '通话中…');
   } catch (err) {
-    alert('接听失败：' + err.message); hangup();
+    diag('✗ 接听失败：' + err.name + ' · ' + err.message, true);
+    alert('接听失败：' + err.name + ' · ' + err.message); hangup();
   }
 };
 
@@ -564,6 +613,7 @@ function closePc() {
 
 async function handleSignal(from, data) {
   if (!data) return;
+  diag('收到信令 ' + data.kind + ' ← ' + from);
   switch (data.kind) {
     case 'offer':
       if (pc) closePc();
@@ -689,6 +739,7 @@ function closeConf() {
 
 async function handleConfSignal(from, data) {
   if (!data) return;
+  diag('群信令 ' + data.kind + ' ← ' + from);
   switch (data.kind) {
     case 'group-call':
       incomingConf = from; pendingConfOffer = data.sdp;
@@ -733,6 +784,7 @@ $('netBtn').onclick = async () => {
 $('netClose').onclick = () => $('netModal').classList.add('hidden');
 
 /* ---------------- 启动：恢复会话 ---------------- */
+renderEnv();
 (async () => {
   const r = await fetch('/api/me');
   const j = await r.json();

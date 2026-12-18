@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>即时聊天</title>
-  <link rel="stylesheet" href="/static/style.css?v=20261218e">
+  <link rel="stylesheet" href="/static/style.css?v=20261218g">
 </head>
 <body>
   <!-- 登录 / 注册 / 游客 -->
@@ -12,6 +12,7 @@
     <div class="auth-card">
       <h1>即时聊天</h1>
       <p class="sub">局域网即时聊天 · 群聊 · 私聊 · 语音通话</p>
+      <div id="envState" class="env-state"></div>
       <div class="tabs">
         <button type="button" data-tab="login" class="active">登录</button>
         <button type="button" data-tab="register">注册</button>
@@ -92,6 +93,7 @@
       <div class="call-avatar" id="callAvatar">🎙️</div>
       <div class="call-name" id="callName"></div>
       <div class="call-status" id="callStatus">连接中…</div>
+      <div id="callDiag" class="call-diag"></div>
       <div id="confAudios"></div>
       <audio id="remoteAudio" autoplay></audio>
       <div class="call-actions">
@@ -119,6 +121,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=20261218e"></script>
+  <script src="/static/app.js?v=20261218g"></script>
 </body>
 </html>

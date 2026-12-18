@@ -633,6 +633,12 @@ def index():
     return send_from_directory('static', 'index.html')
 
 
+@app.route('/ca.crt')
+def ca_cert():
+    return send_from_directory('/app/ssl', 'ca.crt',
+                               mimetype='application/x-x509-ca-cert')
+
+
 init_db()
 threading.Thread(target=cleanup_loop, daemon=True).start()
 
