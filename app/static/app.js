@@ -451,23 +451,58 @@ function micReady() {
 
 let pendingCandidates = [];
 
+const AUDIO_CONSTRAINTS = {
+  audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+};
+
+// 从 ontrack 回调取远端流：优先 e.streams，兜底用 e.track 重建 MediaStream
+function trackStream(e) {
+  if (e.streams && e.streams[0]) return e.streams[0];
+  return e.track ? new MediaStream([e.track]) : new MediaStream();
+}
+
+// 把远端流挂到 audio 元素并在可播放时重试自动播放（规避自动播放策略拦截）
+function attachAudio(el, stream) {
+  if (!el) return;
+  el.srcObject = stream || null;
+  el.autoplay = true;
+  el.muted = false;
+  const tryPlay = () => { if (el.srcObject) el.play().catch(() => {}); };
+  el.onloadedmetadata = tryPlay;
+  el.oncanplay = tryPlay;
+  tryPlay();
+}
+
+function connLabel(state) {
+  return ({
+    'new': '等待连接', connecting: '连接中…', connected: '通话中',
+    disconnected: '连接断开', failed: '连接失败', closed: '已挂断',
+  })[state] || state;
+}
+
 async function setupPeer(peer) {
   pc = new RTCPeerConnection({ iceServers: [
     { urls: 'stun:stun.miwifi.com:3478' },
     { urls: 'stun:stun.chat.bilibili.com:3478' },
     { urls: 'stun:stun.qq.com:3478' },
   ] });
-  localStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  localStream = await navigator.mediaDevices.getUserMedia(AUDIO_CONSTRAINTS);
   localStream.getTracks().forEach((t) => pc.addTrack(t, localStream));
   pc.onicecandidate = (e) => { if (e.candidate) signal(peer, { kind: 'candidate', candidate: e.candidate }); };
   pc.ontrack = (e) => {
-    $('remoteAudio').srcObject = e.streams[0];
-    const au = $('remoteAudio'); au.play().catch(() => {});
+    attachAudio($('remoteAudio'), trackStream(e));
+    const au = $('remoteAudio');
+    if (au && au.srcObject && au.srcObject.getAudioTracks().length) {
+      showCall(peer, '已收到对方音频 · 通话中');
+    }
   };
   pc.onconnectionstatechange = () => {
     if (!pc) return;
     if (pc.connectionState === 'connected') { clearCallTimer(); showCall(peer, '通话中…'); }
-    else if (pc.connectionState === 'failed' || pc.connectionState === 'disconnected') showCall(peer, '连接断开');
+    else if (pc.connectionState === 'failed' || pc.connectionState === 'disconnected') showCall(peer, connLabel(pc.connectionState));
+  };
+  pc.oniceconnectionstatechange = () => {
+    if (pc && pc.iceConnectionState === 'failed') showCall(peer, 'ICE 连接失败（NAT 穿透受限）');
   };
   pendingCandidates.forEach((c) => { pc.addIceCandidate(c).catch(() => {}); });
   pendingCandidates = [];
@@ -588,8 +623,7 @@ function confSetupPeer(peer, isCaller, offerSdp) {
       $('confAudios').appendChild(au);
       entry.audio = au;
     }
-    entry.audio.srcObject = e.streams[0];
-    entry.audio.play().catch(() => {});
+    attachAudio(entry.audio, trackStream(e));
   };
   pc.onconnectionstatechange = () => {
     if (pc.connectionState === 'failed' || pc.connectionState === 'disconnected') confDropPeer(peer);
@@ -614,7 +648,7 @@ async function startConf() {
   if (!g) { alert('当前不是群聊'); return; }
   confGroup = 'g:' + g.id;
   try {
-    confLocal = await navigator.mediaDevices.getUserMedia({ audio: true });
+    confLocal = await navigator.mediaDevices.getUserMedia(AUDIO_CONSTRAINTS);
   } catch (err) { alert('麦克风不可用：' + err.message); return; }
   showCall(g.name, '群通话呼叫中…', false);
   const members = (g.members || []).filter((n) => n !== me.name);
@@ -627,7 +661,7 @@ async function acceptConf() {
   const g = currentGroup();
   confGroup = g ? 'g:' + g.id : null;
   try {
-    confLocal = await navigator.mediaDevices.getUserMedia({ audio: true });
+    confLocal = await navigator.mediaDevices.getUserMedia(AUDIO_CONSTRAINTS);
   } catch (err) { alert('麦克风不可用：' + err.message); return; }
   confSetupPeer(incomingConf, false, pendingConfOffer);
   incomingConf = null; pendingConfOffer = null;
