@@ -531,6 +531,9 @@ def signal():
     data = d.get('data')
     if not to or data is None:
         return jsonify(ok=False, error='缺少信令目标'), 400
+    kind = (data or {}).get('kind', '?')
+    online = bool(clients.get(to))
+    print(f"[signal] {ident['name']} -> {to} : {kind} receiver_online={online}", flush=True)
     push_to(to, {'kind': 'signal', 'from': ident['name'], 'data': data})
     return jsonify(ok=True)
 
@@ -555,6 +558,8 @@ def group_signal():
     members = [r['username'] for r in c.execute(
         'SELECT username FROM group_members WHERE group_id=?', (gid,))]
     c.close()
+    kind = (data or {}).get('kind', '?')
+    print(f"[group-signal] {ident['name']} -> {room} : {kind} members={len(members)}", flush=True)
     for m in members:
         if m != ident['name']:
             push_to(m, {'kind': 'group-signal', 'from': ident['name'], 'data': data})

@@ -10,6 +10,7 @@ let onlineUsers = [];
 
 // WebRTC / 录音
 let pc = null, localStream = null, incomingDesc = null, incomingPeer = null;
+let disconnectTimer = null;
 let mediaRecorder = null, recChunks = [];
 
 const EMOJIS = ['😀','😁','😂','🤣','😊','😍','😘','😎','🤔','😅','😢','😡','👍','👎','❤️','🔥','🎉','✨','💡','✅','❌','☕','🍺','🚀','🐱','🐶','👋','🙏','🆗','❗'];
@@ -543,9 +544,20 @@ async function setupPeer(peer) {
   };
   pc.onconnectionstatechange = () => {
     if (!pc) return;
-    diag('连接状态=' + pc.connectionState);
-    if (pc.connectionState === 'connected') { clearCallTimer(); showCall(peer, '通话中…'); }
-    else if (pc.connectionState === 'failed' || pc.connectionState === 'disconnected') showCall(peer, connLabel(pc.connectionState));
+    const st = pc.connectionState;
+    diag('连接状态=' + st);
+    if (st === 'connected') {
+      clearCallTimer();
+      if (disconnectTimer) { clearTimeout(disconnectTimer); disconnectTimer = null; }
+      showCall(peer, '通话中…');
+    } else if (st === 'closed' || st === 'failed') {
+      diag('连接结束，清理本地通话');
+      closePc(); hideCall();
+    } else if (st === 'disconnected') {
+      disconnectTimer = setTimeout(() => {
+        if (pc && pc.connectionState === 'disconnected') { diag('连接超时未恢复，清理'); closePc(); hideCall(); }
+      }, 3000);
+    }
   };
   pc.oniceconnectionstatechange = () => {
     diag('ICE 状态=' + (pc && pc.iceConnectionState));
@@ -604,11 +616,20 @@ function hangup() {
 
 function closePc() {
   clearCallTimer();
+  if (disconnectTimer) { clearTimeout(disconnectTimer); disconnectTimer = null; }
   if (localStream) localStream.getTracks().forEach((t) => t.stop());
-  if (pc) { try { pc.close(); } catch {} }
+  if (pc) {
+    try {
+      pc.onconnectionstatechange = null;
+      pc.oniceconnectionstatechange = null;
+      pc.ontrack = null;
+      pc.onicecandidate = null;
+      pc.close();
+    } catch {}
+  }
   pc = null; localStream = null; incomingDesc = null; incomingPeer = null;
   pendingCandidates = [];
-  $('remoteAudio').srcObject = null;
+  const au = $('remoteAudio'); if (au) { au.srcObject = null; }
 }
 
 async function handleSignal(from, data) {
@@ -728,7 +749,10 @@ function confDropPeer(peer) {
   if (!confPeers.size) closeConf();
 }
 
-function closeConf() {
+function closeConf(notify = true) {
+  if (notify && confGroup) {
+    confPeers.forEach((_entry, name) => confSignal({ kind: 'group-hangup', peer: name }));
+  }
   confPeers.forEach((entry) => { try { entry.pc.close(); } catch {} if (entry.audio) entry.audio.remove(); });
   confPeers.clear();
   if (confLocal) { confLocal.getTracks().forEach((t) => t.stop()); confLocal = null; }
