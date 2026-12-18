@@ -561,15 +561,22 @@ function connLabel(state) {
 async function setupPeer(peer) {
   diag('创建 RTCPeerConnection → ' + peer);
   pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+  reportDiag('iceCfg', String(ICE_SERVERS.length), 'turns=' + ICE_SERVERS.filter(s => String(s.urls).startsWith('turn')).length);
   diag('请求麦克风权限…');
   localStream = await navigator.mediaDevices.getUserMedia(AUDIO_CONSTRAINTS);
   diag('本地音频轨道=' + localStream.getAudioTracks().length);
   reportDiag('gum', localStream.getAudioTracks().length ? 'ok' : 'none', 'tracks=' + localStream.getAudioTracks().length);
   localStream.getTracks().forEach((t) => pc.addTrack(t, localStream));
+  let candCount = 0;
+  pc.onicegatheringstatechange = () => reportDiag('gather', pc.iceGatheringState, 'cands=' + candCount);
+  pc.onicecandidateerror = (e) => {
+    reportDiag('candErr', String(e.errorCode || ''), `${e.address || ''}:${e.port || ''} ${e.url || ''}`);
+  };
   pc.onicecandidate = (e) => {
     if (e.candidate) {
+      candCount++;
       const type = (e.candidate.candidate.match(/typ (\w+)/) || [])[1] || '?';
-      reportDiag('cand', type);
+      reportDiag('cand', type, 'n=' + candCount);
       signal(peer, { kind: 'candidate', candidate: e.candidate });
     }
   };

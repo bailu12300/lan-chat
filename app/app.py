@@ -24,6 +24,12 @@ TLS_KEY = os.environ.get('TLS_KEY', '')
 SSL_CONTEXT = (TLS_CERT, TLS_KEY) if TLS_CERT and TLS_KEY else None
 app.config['MAX_CONTENT_LENGTH'] = 1 * 1024 * 1024 * 1024  # 单文件上限 1G
 
+@app.after_request
+def no_cache_static(resp):
+    if request.path.startswith('/static/') or request.path == '/':
+        resp.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate'
+    return resp
+
 db_lock = threading.Lock()
 clients = {}         # name -> [queue.Queue]  每个 SSE 连接一个队列
 online = {}          # name -> {kind, ts, gone}  gone: 连接断开时间戳(宽限中)，None=有连接
