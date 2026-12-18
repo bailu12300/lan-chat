@@ -4,12 +4,10 @@ services:
     container_name: chat-room
     restart: unless-stopped
     ports:
-      - "8444:8444"
+      - "127.0.0.1:8444:8444"
     volumes:
       - ./data:/app/data
       - /vol1/1000/ssl:/app/ssl:ro
     environment:
       SECRET_KEY: "3a91c7e52b4806fd1c693e82a5704bd19c36e82f0a5b74d1c693e82a5704bd"
       PORT: "8444"
-      TLS_CERT: /app/ssl/site.crt
-      TLS_KEY: /app/ssl/site.key

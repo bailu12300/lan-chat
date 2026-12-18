@@ -11,4 +11,4 @@ COPY app/static ./static
 ENV PORT=8444
 EXPOSE 8444
 
-CMD ["sh", "-c", "gunicorn app:app -w 1 -k gthread --threads 16 -b 0.0.0.0:${PORT} --certfile ${TLS_CERT} --keyfile ${TLS_KEY} --timeout 120 --access-logfile -"]
+CMD ["sh", "-c", "gunicorn app:app -w 1 -k gthread --threads 16 -b 0.0.0.0:${PORT} --timeout 120 --access-logfile -"]
