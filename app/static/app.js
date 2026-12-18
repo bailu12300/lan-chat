@@ -524,8 +524,8 @@ const ICE_SERVERS = [
   { urls: 'stun:stun.miwifi.com:3478' },
   { urls: 'stun:stun.chat.bilibili.com:3478' },
   { urls: 'stun:stun.qq.com:3478' },
-  { urls: 'turn:192.238.234.85:3478', username: 'chat', credential: 'ChatTurn#2026x' },
-  { urls: 'turn:192.238.234.85:3478?transport=tcp', username: 'chat', credential: 'ChatTurn#2026x' },
+  { urls: 'turn:192.238.234.85:3478', username: 'chat', credential: 'ChatTurn2026x' },
+  { urls: 'turn:192.238.234.85:3478?transport=tcp', username: 'chat', credential: 'ChatTurn2026x' },
 ];
 
 function reportDiag(stage, state, detail) {
